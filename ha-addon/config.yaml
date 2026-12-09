@@ -1,0 +1,37 @@
+name: "Heat Pump Dashboard"
+description: "Beautiful real-time heat pump monitoring dashboard for Vaillant/Protherm Genia Air with ebusd integration"
+version: "1.0.0"
+slug: "heatpump_dashboard"
+url: "https://github.com/yourusername/heatpump-dashboard"
+arch:
+  - aarch64
+  - amd64
+  - armhf
+  - armv7
+init: false
+startup: services
+boot: auto
+ports:
+  7842/tcp: 7842
+ports_description:
+  7842/tcp: "Heat Pump Dashboard Web UI"
+homeassistant_api: false
+hassio_api: false
+auth_api: false
+ingress: true
+ingress_port: 7842
+ingress_path: /
+panel_icon: mdi:heat-pump
+panel_title: Heat Pump
+options:
+  ha_url: "http://homeassistant:8123"
+  poll_interval: 5000
+schema:
+  ha_url: str
+  poll_interval: int(1000, 60000)
+environment:
+  HA_TOKEN: "{{token}}"
+  HA_URL: "{{options.ha_url}}"
+  PORT: "7842"
+  POLL_INTERVAL: "{{options.poll_interval}}"
+image: "ghcr.io/{GITHUB_USER}/heatpump-dashboard:{VERSION}"
