@@ -34,5 +34,5 @@ environment:
   HA_URL: "{{options.ha_url}}"
   PORT: "7842"
   POLL_INTERVAL: "{{options.poll_interval}}"
-image: "ghcr.io/mondychan/heatpump-dashboard:{VERSION}"
+image: "ghcr.io/mondychan/heatpump-dashboard:{version}"
 
