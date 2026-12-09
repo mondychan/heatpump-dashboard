@@ -333,7 +333,7 @@ export class SystemDiagram {
     if (this.refs.dhw_temp) this.refs.dhw_temp.textContent = fmt1(s.hwc_storage_temp?.value || s.hwc_storage_ctls2?.value);
     if (this.refs.dhw_target) this.refs.dhw_target.textContent = fmtI(s.hwc_desired?.value) + " °C";
     if (this.refs.ctrl_mode) this.refs.ctrl_mode.textContent = s.op_mode?.value || "--";
-    if (this.refs.ctrl_hc) this.refs.ctrl_hc.textContent = s.hc_status?.value || "--";
+    if (this.refs.ctrl_hc) this.refs.ctrl_hc.textContent = s.stav_topeni?.value || s.hc1_pump_status?.value || "--";
     if (this.refs.ctrl_z1) this.refs.ctrl_z1.textContent = s.z1_op_mode?.value || "--";
     if (this.refs.ctrl_curve) this.refs.ctrl_curve.textContent = s.heat_curve?.value ?? "--";
     if (this.refs.ctrl_outside) {
