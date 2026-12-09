@@ -1,193 +1,160 @@
-/**
- * MiniChart - lightweight canvas sparkline/chart, no external dependencies
- */
-export class MiniChart {
-  constructor(canvas, opts = {}) {
+export class HistoryChart {
+  constructor(canvas) {
     this.canvas = canvas;
     this.ctx = canvas.getContext("2d");
-    this.opts = {
-      lineColor: opts.lineColor || "#3b82f6",
-      fillColor: opts.fillColor || "rgba(59,130,246,0.1)",
-      gridColor: opts.gridColor || "rgba(255,255,255,0.05)",
-      labelColor: opts.labelColor || "rgba(148,163,184,0.7)",
-      pointColor: opts.pointColor || "#60a5fa",
-      showGrid: opts.showGrid ?? true,
-      showDots: opts.showDots ?? false,
-      unit: opts.unit || "",
-      smoothing: opts.smoothing ?? 0.3,
-    };
     this.data = [];
-    this.labels = [];
-    this._dpr = window.devicePixelRatio || 1;
+    this.opts = {};
+    this._ro = new ResizeObserver(() => this._resize());
+    this._ro.observe(canvas.parentElement);
     this._resize();
   }
 
   _resize() {
-    const rect = this.canvas.getBoundingClientRect();
-    this.canvas.width  = rect.width  * this._dpr;
-    this.canvas.height = rect.height * this._dpr;
-    this.ctx.scale(this._dpr, this._dpr);
-    this.w = rect.width;
-    this.h = rect.height;
+    const dpr = window.devicePixelRatio || 1;
+    const w = this.canvas.parentElement.clientWidth - 32;
+    const h = 340;
+    this.canvas.width  = Math.round(w * dpr);
+    this.canvas.height = Math.round(h * dpr);
+    this.canvas.style.width  = w + "px";
+    this.canvas.style.height = h + "px";
+    this.ctx.scale(dpr, dpr);
+    this._W = w;
+    this._H = h;
+    if (this.data.length) this._render();
   }
 
-  setData(points, labels) {
-    // points: [{ts, val}] or [number]
-    this.data = points.map(p => (typeof p === "object" ? parseFloat(p.state ?? p.val ?? p.value) : parseFloat(p))).filter(v => !isNaN(v));
-    this.labels = labels || [];
-    this.draw();
+  draw(points, opts) {
+    this.data = points;
+    this.opts = opts || {};
+    this._render();
   }
 
-  draw() {
-    if (this.data.length < 2) return;
-    const { ctx, w, h, opts } = this;
-    const pad = { top: 8, right: 8, bottom: 20, left: 36 };
-    const aw = w - pad.left - pad.right;
-    const ah = h - pad.top - pad.bottom;
+  _render() {
+    const ctx = this.ctx;
+    const W = this._W || this.canvas.parentElement.clientWidth - 32;
+    const H = this._H || 340;
+    const PAD = { l: 56, r: 20, t: 24, b: 44 };
+    const plotW = W - PAD.l - PAD.r;
+    const plotH = H - PAD.t - PAD.b;
 
-    ctx.clearRect(0, 0, w, h);
+    ctx.clearRect(0, 0, W, H);
 
-    const min = Math.min(...this.data);
-    const max = Math.max(...this.data);
-    const range = max - min || 1;
-
-    const xOf = (i) => pad.left + (i / (this.data.length - 1)) * aw;
-    const yOf = (v) => pad.top + ah - ((v - min) / range) * ah;
-
-    // Grid lines
-    if (opts.showGrid) {
-      ctx.strokeStyle = opts.gridColor;
-      ctx.lineWidth = 0.5;
-      for (let i = 0; i <= 3; i++) {
-        const y = pad.top + (i / 3) * ah;
-        ctx.beginPath(); ctx.moveTo(pad.left, y); ctx.lineTo(pad.left + aw, y); ctx.stroke();
-        const v = (max - (i / 3) * range).toFixed(1);
-        ctx.fillStyle = opts.labelColor;
-        ctx.font = "9px Inter, system-ui";
-        ctx.textAlign = "right";
-        ctx.fillText(v + opts.unit, pad.left - 3, y + 3);
-      }
+    if (!this.data || this.data.length < 2) {
+      ctx.fillStyle = "#475569";
+      ctx.font = "14px system-ui";
+      ctx.textAlign = "center";
+      ctx.fillText("No data for selected period", W / 2, H / 2);
+      return;
     }
 
-    // Fill gradient
-    const grad = ctx.createLinearGradient(0, pad.top, 0, pad.top + ah);
-    grad.addColorStop(0, opts.lineColor + "40");
-    grad.addColorStop(1, opts.lineColor + "04");
+    const pts = this.data.map(p => ({
+      t: new Date(p.last_changed).getTime(),
+      v: parseFloat(p.state),
+    })).filter(p => !isNaN(p.v));
 
-    // Smooth bezier path
+    const tMin = pts[0].t;
+    const tMax = pts[pts.length - 1].t;
+    const vals = pts.map(p => p.v);
+    let vMin = Math.min(...vals);
+    let vMax = Math.max(...vals);
+    const vPad = (vMax - vMin) * 0.08 || 1;
+    vMin -= vPad; vMax += vPad;
+
+    const xOf = t => PAD.l + ((t - tMin) / (tMax - tMin)) * plotW;
+    const yOf = v => PAD.t + plotH - ((v - vMin) / (vMax - vMin)) * plotH;
+
+    // background
+    ctx.fillStyle = "#0d1826";
+    ctx.fillRect(0, 0, W, H);
+    ctx.beginPath(); ctx.roundRect(0, 0, W, H, 12); ctx.clip();
+
+    // grid lines
+    ctx.strokeStyle = "rgba(255,255,255,0.05)";
+    ctx.lineWidth = 1;
+    const nGrid = 5;
+    for (let i = 0; i <= nGrid; i++) {
+      const y = PAD.t + (plotH * i) / nGrid;
+      ctx.beginPath(); ctx.moveTo(PAD.l, y); ctx.lineTo(PAD.l + plotW, y); ctx.stroke();
+      const v = vMax - ((vMax - vMin) * i) / nGrid;
+      ctx.fillStyle = "#475569"; ctx.font = "10px system-ui"; ctx.textAlign = "right";
+      ctx.fillText(v.toFixed(1), PAD.l - 6, y + 4);
+    }
+
+    // time axis
+    const nTicks = Math.min(6, Math.floor(plotW / 80));
+    ctx.fillStyle = "#475569"; ctx.font = "10px system-ui"; ctx.textAlign = "center";
+    for (let i = 0; i <= nTicks; i++) {
+      const t = tMin + ((tMax - tMin) * i) / nTicks;
+      const x = xOf(t);
+      const d = new Date(t);
+      const label = (tMax - tMin) > 86400000 * 2
+        ? d.toLocaleDateString([], { month: "short", day: "numeric" })
+        : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      ctx.fillText(label, x, PAD.t + plotH + 16);
+      ctx.strokeStyle = "rgba(255,255,255,0.04)";
+      ctx.beginPath(); ctx.moveTo(x, PAD.t); ctx.lineTo(x, PAD.t + plotH); ctx.stroke();
+    }
+
+    // gradient fill
+    const grad = ctx.createLinearGradient(0, PAD.t, 0, PAD.t + plotH);
+    const color = this.opts.color || "#3b82f6";
+    grad.addColorStop(0, color.replace(")", ",0.3)").replace("rgb(", "rgba(").replace("#", "") + (color.startsWith("#") ? "4d" : ""));
+    grad.addColorStop(1, "rgba(0,0,0,0)");
+
+    // try simple hex color gradient
+    function hexAlpha(hex, a) {
+      const r = parseInt(hex.slice(1,3),16), g = parseInt(hex.slice(3,5),16), b = parseInt(hex.slice(5,7),16);
+      return `rgba(${r},${g},${b},${a})`;
+    }
+    const fillGrad = ctx.createLinearGradient(0, PAD.t, 0, PAD.t + plotH);
+    if (color.startsWith("#")) {
+      fillGrad.addColorStop(0, hexAlpha(color, 0.35));
+      fillGrad.addColorStop(1, hexAlpha(color, 0.02));
+    } else {
+      fillGrad.addColorStop(0, "rgba(59,130,246,0.3)");
+      fillGrad.addColorStop(1, "rgba(59,130,246,0)");
+    }
+
     ctx.beginPath();
-    ctx.moveTo(xOf(0), yOf(this.data[0]));
-    for (let i = 1; i < this.data.length; i++) {
-      const cp1x = xOf(i - 1) + (xOf(i) - xOf(i - 1)) * opts.smoothing * 2;
-      const cp1y = yOf(this.data[i - 1]);
-      const cp2x = xOf(i) - (xOf(i) - xOf(i - 1)) * opts.smoothing * 2;
-      const cp2y = yOf(this.data[i]);
-      ctx.bezierCurveTo(cp1x, cp1y, cp2x, cp2y, xOf(i), yOf(this.data[i]));
-    }
-
-    // Fill
-    ctx.lineTo(xOf(this.data.length - 1), pad.top + ah);
-    ctx.lineTo(xOf(0), pad.top + ah);
+    ctx.moveTo(xOf(pts[0].t), PAD.t + plotH);
+    pts.forEach(p => ctx.lineTo(xOf(p.t), yOf(p.v)));
+    ctx.lineTo(xOf(pts[pts.length - 1].t), PAD.t + plotH);
     ctx.closePath();
-    ctx.fillStyle = grad;
+    ctx.fillStyle = fillGrad;
     ctx.fill();
 
-    // Line
+    // line
     ctx.beginPath();
-    ctx.moveTo(xOf(0), yOf(this.data[0]));
-    for (let i = 1; i < this.data.length; i++) {
-      const cp1x = xOf(i - 1) + (xOf(i) - xOf(i - 1)) * opts.smoothing * 2;
-      const cp1y = yOf(this.data[i - 1]);
-      const cp2x = xOf(i) - (xOf(i) - xOf(i - 1)) * opts.smoothing * 2;
-      const cp2y = yOf(this.data[i]);
-      ctx.bezierCurveTo(cp1x, cp1y, cp2x, cp2y, xOf(i), yOf(this.data[i]));
-    }
-    ctx.strokeStyle = opts.lineColor;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    pts.forEach((p, i) => {
+      if (i === 0) ctx.moveTo(xOf(p.t), yOf(p.v));
+      else ctx.lineTo(xOf(p.t), yOf(p.v));
+    });
+    ctx.stroke();
+
+    // last value dot + label
+    const last = pts[pts.length - 1];
+    ctx.beginPath();
+    ctx.arc(xOf(last.t), yOf(last.v), 4, 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.strokeStyle = "#0d1826";
     ctx.lineWidth = 2;
     ctx.stroke();
+    ctx.fillStyle = color;
+    ctx.font = "bold 12px system-ui";
+    ctx.textAlign = "right";
+    ctx.fillText(last.v.toFixed(1) + " " + (this.opts.unit||""), xOf(last.t) - 8, yOf(last.v) - 8);
 
-    // Last value dot
-    const lx = xOf(this.data.length - 1);
-    const ly = yOf(this.data[this.data.length - 1]);
-    ctx.beginPath();
-    ctx.arc(lx, ly, 3.5, 0, Math.PI * 2);
-    ctx.fillStyle = opts.pointColor;
-    ctx.fill();
-    ctx.strokeStyle = "rgba(255,255,255,0.4)";
-    ctx.lineWidth = 1;
-    ctx.stroke();
-
-    // X labels (first, mid, last)
-    if (this.labels.length) {
-      ctx.fillStyle = opts.labelColor;
-      ctx.font = "8px Inter, system-ui";
-      ctx.textAlign = "center";
-      const idxs = [0, Math.floor(this.data.length / 2), this.data.length - 1];
-      for (const i of idxs) {
-        if (this.labels[i]) ctx.fillText(this.labels[i], xOf(i), h - 4);
-      }
-    }
-  }
-}
-
-export class HistoryChart {
-  constructor(container, entityId, label, color, unit) {
-    this.container = container;
-    this.entityId = entityId;
-    this.label = label;
-    this.color = color;
-    this.unit = unit;
-    this.currentHours = 24;
-    this._build();
+    // axis labels
+    ctx.fillStyle = "#64748b"; ctx.font = "11px system-ui"; ctx.textAlign = "center";
+    ctx.fillText(this.opts.label || "", PAD.l + plotW / 2, PAD.t - 8);
   }
 
-  _build() {
-    this.container.innerHTML = `
-      <div class="panel-title"><span class="icon">📈</span> ${this.label}</div>
-      <div class="chart-tabs">
-        <button class="chart-tab active" data-hours="24">Day</button>
-        <button class="chart-tab" data-hours="168">Week</button>
-        <button class="chart-tab" data-hours="720">Month</button>
-      </div>
-      <div class="chart-container"><canvas></canvas></div>
-      <div class="chart-summary"></div>
-    `;
-
-    const canvas = this.container.querySelector("canvas");
-    this.chart = new MiniChart(canvas, { lineColor: this.color, unit: this.unit });
-    this.summary = this.container.querySelector(".chart-summary");
-
-    this.container.querySelector(".chart-tabs").addEventListener("click", (e) => {
-      const tab = e.target.closest(".chart-tab");
-      if (!tab) return;
-      this.container.querySelectorAll(".chart-tab").forEach(t => t.classList.remove("active"));
-      tab.classList.add("active");
-      this.currentHours = parseInt(tab.dataset.hours);
-      this.load();
-    });
-
-    this.load();
+  refresh() {
+    this._render();
   }
-
-  async load() {
-    try {
-      const r = await fetch(`/api/history/${encodeURIComponent(this.entityId)}?hours=${this.currentHours}`);
-      const data = await r.json();
-      if (!Array.isArray(data) || data.length < 2) return;
-      const vals = data.map(p => parseFloat(p.state)).filter(v => !isNaN(v));
-      const labels = data.map(p => {
-        const d = new Date(p.last_changed);
-        return this.currentHours <= 24 ? d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : d.toLocaleDateString([], { month: "short", day: "numeric" });
-      });
-      this.chart.setData(vals, labels);
-      if (vals.length) {
-        const min = Math.min(...vals).toFixed(1);
-        const max = Math.max(...vals).toFixed(1);
-        const avg = (vals.reduce((a,b) => a+b,0) / vals.length).toFixed(1);
-        this.summary.innerHTML = `<span style="color:var(--text3);font-size:0.68rem">min ${min}  avg ${avg}  max ${max} ${this.unit}</span>`;
-      }
-    } catch {}
-  }
-
-  refresh() { this.load(); }
 }

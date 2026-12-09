@@ -1,298 +1,288 @@
-/**
- * SystemDiagram - animated SVG schematic of the Genia Air Split heat pump system
- * Indoor unit (left), piping, outdoor unit (right)
- */
+// 3D isometric heat pump system diagram
+// Indoor unit (HMU) + outdoor condenser (VWZIO) + water storage + controller
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+function el(tag, attrs, parent) {
+  const e = document.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs || {})) e.setAttribute(k, v);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+
+const MODE = {
+  standby:   { flow: false, fan: false, comp: false, label: "Standby" },
+  ready:     { flow: false, fan: false, comp: false, label: "Ready" },
+  heating:   { flow: true,  fan: true,  comp: true,  label: "Heating",  color: "#f97316" },
+  hwc:       { flow: true,  fan: true,  comp: true,  label: "DHW",     color: "#3b82f6" },
+  cooling:   { flow: true,  fan: true,  comp: true,  label: "Cooling", color: "#06b6d4" },
+  deicing:   { flow: true,  fan: false, comp: true,  label: "Defrost", color: "#a855f7" },
+  error:     { flow: false, fan: false, comp: false, label: "ERROR",   color: "#ef4444" },
+};
+
 export class SystemDiagram {
-  constructor(container) {
-    this.container = container;
-    this.state = {};
-    this._render();
+  constructor(root) {
+    this.root = root;
+    this.svg = null;
+    this.refs = {};
+    this._build();
   }
 
-  _render() {
-    this.container.innerHTML = `<svg class="system-diagram" viewBox="0 0 700 420" xmlns="http://www.w3.org/2000/svg">
-  <defs>
-    <filter id="glow-heat">
-      <feGaussianBlur stdDeviation="3" result="blur"/>
-      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
-    </filter>
-    <filter id="glow-cool">
-      <feGaussianBlur stdDeviation="3" result="blur"/>
-      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
-    </filter>
-    <filter id="glow-blue">
-      <feGaussianBlur stdDeviation="2" result="blur"/>
-      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
-    </filter>
-    <linearGradient id="indoorGrad" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#1e3a5f"/>
-      <stop offset="100%" stop-color="#0f2040"/>
-    </linearGradient>
-    <linearGradient id="outdoorGrad" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#1a3a2a"/>
-      <stop offset="100%" stop-color="#0d2010"/>
-    </linearGradient>
-    <linearGradient id="pipeHeatGrad" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#ef4444"/>
-      <stop offset="100%" stop-color="#f97316"/>
-    </linearGradient>
-    <linearGradient id="pipeCoolGrad" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#3b82f6"/>
-      <stop offset="100%" stop-color="#06b6d4"/>
-    </linearGradient>
-    <radialGradient id="fanGrad" cx="50%" cy="50%">
-      <stop offset="0%" stop-color="rgba(255,255,255,0.15)"/>
-      <stop offset="100%" stop-color="rgba(255,255,255,0.03)"/>
-    </radialGradient>
-  </defs>
+  _build() {
+    this.root.innerHTML = "";
+    const svg = el("svg", {
+      id: "sys-diagram-svg",
+      viewBox: "0 0 860 540",
+      preserveAspectRatio: "xMidYMid meet",
+    });
+    this.svg = svg;
 
-  <!-- Background subtle grid -->
-  <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
-    <path d="M 20 0 L 0 0 0 20" fill="none" stroke="rgba(255,255,255,0.025)" stroke-width="0.5"/>
-  </pattern>
-  <rect width="700" height="420" fill="url(#grid)"/>
+    const defs = el("defs", {}, svg);
+    defs.innerHTML = `
+      <linearGradient id="g-body-out" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#1e293b"/><stop offset="1" stop-color="#0f172a"/>
+      </linearGradient>
+      <linearGradient id="g-body-in" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#243b53"/><stop offset="1" stop-color="#101c30"/>
+      </linearGradient>
+      <linearGradient id="g-water" x1="0" y1="1" x2="0" y2="0">
+        <stop offset="0" stop-color="#0369a1"/><stop offset="1" stop-color="#0ea5e9"/>
+      </linearGradient>
+      <linearGradient id="g-heat" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0" stop-color="#ef4444"/><stop offset="1" stop-color="#f97316"/>
+      </linearGradient>
+      <linearGradient id="g-cool" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0" stop-color="#0891b2"/><stop offset="1" stop-color="#06b6d4"/>
+      </linearGradient>
+      <linearGradient id="g-3d-top" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="rgba(255,255,255,0.14)"/><stop offset="1" stop-color="rgba(255,255,255,0)"/>
+      </linearGradient>
+      <radialGradient id="g-glow" cx="0.5" cy="0.5" r="0.5">
+        <stop offset="0" stop-color="rgba(59,130,246,0.35)"/><stop offset="1" stop-color="rgba(59,130,246,0)"/>
+      </radialGradient>
+      <radialGradient id="g-glow-warm" cx="0.5" cy="0.5" r="0.5">
+        <stop offset="0" stop-color="rgba(249,115,22,0.3)"/><stop offset="1" stop-color="rgba(249,115,22,0)"/>
+      </radialGradient>
+      <filter id="f-glow"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+      <filter id="f-soft"><feGaussianBlur stdDeviation="6"/></filter>
+    `;
 
-  <!-- ===== INDOOR UNIT (left side) ===== -->
-  <!-- Cabinet body with 3D effect -->
-  <rect id="indoor-body" x="30" y="80" width="160" height="260" rx="12"
-        fill="url(#indoorGrad)" stroke="rgba(59,130,246,0.4)" stroke-width="1.5"/>
-  <!-- Top face (3D) -->
-  <path d="M30,80 L70,55 L230,55 L190,80 Z" fill="#1a2f50" stroke="rgba(59,130,246,0.3)" stroke-width="1"/>
-  <!-- Side face (3D) -->
-  <path d="M190,80 L230,55 L230,315 L190,340 Z" fill="#0d1e35" stroke="rgba(59,130,246,0.2)" stroke-width="1"/>
+    // ground
+    el("ellipse", { cx: 430, cy: 500, rx: 380, ry: 26, fill: "rgba(0,0,0,0.45)", filter: "url(#f-soft)" }, svg);
 
-  <!-- Indoor unit front panel lines -->
-  <line x1="50" y1="120" x2="170" y2="120" stroke="rgba(255,255,255,0.08)" stroke-width="1"/>
-  <line x1="50" y1="160" x2="170" y2="160" stroke="rgba(255,255,255,0.08)" stroke-width="1"/>
-  <line x1="50" y1="200" x2="170" y2="200" stroke="rgba(255,255,255,0.08)" stroke-width="1"/>
-  <line x1="50" y1="240" x2="170" y2="240" stroke="rgba(255,255,255,0.08)" stroke-width="1"/>
-  <line x1="50" y1="280" x2="170" y2="280" stroke="rgba(255,255,255,0.08)" stroke-width="1"/>
+    this._outdoorUnit(svg);
+    this._indoorUnit(svg);
+    this._pipes(svg);
+    this._controller(svg);
+    this._legend(svg);
 
-  <!-- Brand label -->
-  <text x="110" y="100" text-anchor="middle" font-size="9" fill="rgba(255,255,255,0.4)" font-family="monospace" letter-spacing="2">PROTHERM</text>
-
-  <!-- DHW cylinder indicator -->
-  <rect x="55" y="130" width="100" height="80" rx="6" fill="rgba(34,211,238,0.06)" stroke="rgba(34,211,238,0.3)" stroke-width="1"/>
-  <text x="105" y="148" text-anchor="middle" font-size="8" fill="rgba(34,211,238,0.6)">DHW STORAGE</text>
-  <rect id="hwc-level" x="60" y="165" width="90" height="40" rx="3" fill="rgba(34,211,238,0.12)"/>
-  <text id="hwc-temp-svg" x="105" y="192" text-anchor="middle" font-size="18" font-weight="bold" fill="#67e8f9">--°</text>
-
-  <!-- Building circuit pump icon -->
-  <circle cx="105" cy="260" r="22" fill="rgba(59,130,246,0.1)" stroke="rgba(59,130,246,0.3)" stroke-width="1.5"/>
-  <g id="building-pump-icon" class="compressor-rotor">
-    <path d="M105,245 L115,260 L105,275 L95,260 Z" fill="none" stroke="rgba(59,130,246,0.6)" stroke-width="1.5"/>
-    <circle cx="105" cy="260" r="4" fill="rgba(59,130,246,0.6)"/>
-  </g>
-  <text x="105" y="302" text-anchor="middle" font-size="8" fill="rgba(255,255,255,0.3)">BLDG PUMP</text>
-  <text id="pump-state-svg" x="105" y="313" text-anchor="middle" font-size="9" fill="#93c5fd">--</text>
-
-  <!-- Indoor label -->
-  <text x="110" y="348" text-anchor="middle" font-size="10" font-weight="bold" fill="rgba(255,255,255,0.5)">INDOOR UNIT</text>
-  <text x="110" y="360" text-anchor="middle" font-size="8" fill="rgba(255,255,255,0.3)">MiPro Sense SRC 720</text>
-
-  <!-- ===== PIPES / REFRIGERANT CIRCUIT ===== -->
-  <!-- Flow pipe (hot, top) -->
-  <path id="pipe-flow" d="M190,120 Q300,80 350,120 Q400,160 460,160" fill="none"
-        stroke="#ef4444" stroke-width="4" stroke-linecap="round"/>
-  <path id="pipe-flow-anim" d="M190,120 Q300,80 350,120 Q400,160 460,160" fill="none"
-        stroke="rgba(239,68,68,0.6)" stroke-width="4" stroke-dasharray="8 6"
-        class="pipe-flow" stroke-linecap="round"/>
-
-  <!-- Return pipe (cool, bottom) -->
-  <path id="pipe-return" d="M460,230 Q400,230 350,210 Q300,190 190,220" fill="none"
-        stroke="#3b82f6" stroke-width="4" stroke-linecap="round"/>
-  <path id="pipe-return-anim" d="M460,230 Q400,230 350,210 Q300,190 190,220" fill="none"
-        stroke="rgba(59,130,246,0.6)" stroke-width="4" stroke-dasharray="8 6"
-        class="pipe-flow reverse" stroke-linecap="round"/>
-
-  <!-- Pipe temp labels -->
-  <g id="flow-label">
-    <rect x="318" y="90" width="62" height="22" rx="5" fill="rgba(239,68,68,0.15)" stroke="rgba(239,68,68,0.4)" stroke-width="1"/>
-    <text x="349" y="105" text-anchor="middle" font-size="10" font-weight="bold" fill="#fca5a5" id="flow-temp-svg">--°C</text>
-  </g>
-  <g id="return-label">
-    <rect x="318" y="208" width="62" height="22" rx="5" fill="rgba(59,130,246,0.15)" stroke="rgba(59,130,246,0.4)" stroke-width="1"/>
-    <text x="349" y="223" text-anchor="middle" font-size="10" font-weight="bold" fill="#93c5fd" id="return-temp-svg">--°C</text>
-  </g>
-
-  <!-- ===== OUTDOOR UNIT (right side) ===== -->
-  <!-- Cabinet body -->
-  <rect id="outdoor-body" x="460" y="100" width="210" height="250" rx="12"
-        fill="url(#outdoorGrad)" stroke="rgba(34,197,94,0.3)" stroke-width="1.5"/>
-  <!-- Top face (3D) -->
-  <path d="M460,100 L500,75 L710,75 L670,100 Z" fill="#152a1e" stroke="rgba(34,197,94,0.25)" stroke-width="1"/>
-  <!-- Side face (3D) -->
-  <path d="M670,100 L710,75 L710,350 L670,350 Z" fill="#0a1a10" stroke="rgba(34,197,94,0.15)" stroke-width="1"/>
-
-  <!-- Brand label -->
-  <text x="565" y="118" text-anchor="middle" font-size="9" fill="rgba(255,255,255,0.4)" font-family="monospace" letter-spacing="2">VAILLANT</text>
-  <text x="565" y="130" text-anchor="middle" font-size="8" fill="rgba(255,255,255,0.25)">Genia Air OS</text>
-
-  <!-- Fan grill (circular) -->
-  <circle cx="565" cy="210" r="85" fill="url(#fanGrad)" stroke="rgba(34,197,94,0.2)" stroke-width="1"/>
-  <circle cx="565" cy="210" r="70" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="1"/>
-  <circle cx="565" cy="210" r="50" fill="none" stroke="rgba(255,255,255,0.06)" stroke-width="1"/>
-  <!-- Fan grill lines -->
-  <line x1="480" y1="210" x2="650" y2="210" stroke="rgba(255,255,255,0.07)" stroke-width="0.8"/>
-  <line x1="565" y1="125" x2="565" y2="295" stroke="rgba(255,255,255,0.07)" stroke-width="0.8"/>
-  <line x1="505" y1="150" x2="625" y2="270" stroke="rgba(255,255,255,0.05)" stroke-width="0.8"/>
-  <line x1="625" y1="150" x2="505" y2="270" stroke="rgba(255,255,255,0.05)" stroke-width="0.8"/>
-
-  <!-- Fan blades animated -->
-  <g id="fan-blades" class="fan-blades" style="transform-origin:565px 210px">
-    <path d="M565,210 L545,160 Q545,145 565,148 Q580,151 565,210"
-          fill="rgba(255,255,255,0.12)" stroke="rgba(255,255,255,0.15)" stroke-width="0.5"/>
-    <path d="M565,210 L615,190 Q628,185 622,205 Q616,222 565,210"
-          fill="rgba(255,255,255,0.12)" stroke="rgba(255,255,255,0.15)" stroke-width="0.5"
-          transform="rotate(72,565,210)"/>
-    <path d="M565,210 L545,160 Q545,145 565,148 Q580,151 565,210"
-          fill="rgba(255,255,255,0.12)" stroke="rgba(255,255,255,0.15)" stroke-width="0.5"
-          transform="rotate(144,565,210)"/>
-    <path d="M565,210 L545,160 Q545,145 565,148 Q580,151 565,210"
-          fill="rgba(255,255,255,0.12)" stroke="rgba(255,255,255,0.15)" stroke-width="0.5"
-          transform="rotate(216,565,210)"/>
-    <path d="M565,210 L545,160 Q545,145 565,148 Q580,151 565,210"
-          fill="rgba(255,255,255,0.12)" stroke="rgba(255,255,255,0.15)" stroke-width="0.5"
-          transform="rotate(288,565,210)"/>
-    <circle cx="565" cy="210" r="8" fill="rgba(255,255,255,0.15)" stroke="rgba(255,255,255,0.25)" stroke-width="1"/>
-  </g>
-
-  <!-- Air inlet temp label -->
-  <g>
-    <rect x="470" y="140" width="52" height="20" rx="4" fill="rgba(165,180,252,0.1)" stroke="rgba(165,180,252,0.3)" stroke-width="0.8"/>
-    <text x="496" y="154" text-anchor="middle" font-size="9" fill="#c4b5fd" id="air-inlet-svg">--°C</text>
-  </g>
-  <text x="496" y="167" text-anchor="middle" font-size="7" fill="rgba(255,255,255,0.3)">AIR IN</text>
-
-  <!-- Compressor section (bottom of outdoor unit) -->
-  <rect x="470" y="305" width="90" height="40" rx="6" fill="rgba(239,68,68,0.06)" stroke="rgba(239,68,68,0.2)" stroke-width="1"/>
-  <circle id="compressor-rotor" cx="515" cy="325" r="12" fill="none" stroke="rgba(239,68,68,0.5)" stroke-width="1.5"/>
-  <g class="compressor-rotor" style="transform-origin:515px 325px" id="comp-spin">
-    <line x1="515" y1="313" x2="515" y2="337" stroke="rgba(239,68,68,0.7)" stroke-width="1.5"/>
-    <line x1="503" y1="325" x2="527" y2="325" stroke="rgba(239,68,68,0.7)" stroke-width="1.5"/>
-  </g>
-  <text x="515" y="316" text-anchor="middle" font-size="7" fill="rgba(239,68,68,0.5)">COMP</text>
-
-  <!-- Outdoor label -->
-  <text x="565" y="368" text-anchor="middle" font-size="10" font-weight="bold" fill="rgba(255,255,255,0.5)">OUTDOOR UNIT</text>
-  <text x="565" y="380" text-anchor="middle" font-size="8" fill="rgba(255,255,255,0.3)">Genia Air OS</text>
-
-  <!-- Outside temp badge -->
-  <rect x="470" y="380" width="80" height="28" rx="8" fill="rgba(165,180,252,0.1)" stroke="rgba(165,180,252,0.3)" stroke-width="1"/>
-  <text x="510" y="398" text-anchor="middle" font-size="12" font-weight="bold" fill="#a5b4fc" id="outside-temp-svg">--°C</text>
-
-  <!-- Status indicator LEDs on indoor -->
-  <circle id="led-heat" cx="55" cy="92" r="4" fill="rgba(239,68,68,0.3)" stroke="rgba(239,68,68,0.5)" stroke-width="1"/>
-  <circle id="led-cool" cx="70" cy="92" r="4" fill="rgba(59,130,246,0.3)" stroke="rgba(59,130,246,0.5)" stroke-width="1"/>
-  <circle id="led-hwc"  cx="85" cy="92" r="4" fill="rgba(34,211,238,0.3)" stroke="rgba(34,211,238,0.5)" stroke-width="1"/>
-  <circle id="led-ok"   cx="100" cy="92" r="4" fill="rgba(34,197,94,0.3)" stroke="rgba(34,197,94,0.5)" stroke-width="1"/>
-
-  <!-- Compressor temps -->
-  <text x="615" y="310" text-anchor="middle" font-size="7" fill="rgba(255,255,255,0.3)">COMP IN</text>
-  <text id="comp-in-svg" x="615" y="322" text-anchor="middle" font-size="10" font-weight="bold" fill="#fca5a5">--°</text>
-  <text x="655" y="310" text-anchor="middle" font-size="7" fill="rgba(255,255,255,0.3)">COMP OUT</text>
-  <text id="comp-out-svg" x="655" y="322" text-anchor="middle" font-size="10" font-weight="bold" fill="#fdba74">--°</text>
-</svg>`;
-
-    this.svg = this.container.querySelector(".system-diagram");
+    this.root.appendChild(svg);
   }
 
-  update(sensors, opMode) {
-    this.state = { sensors, opMode };
-    this._updateTemps(sensors);
-    this._updateAnimations(sensors, opMode);
-    this._updateLEDs(opMode);
+  // ---- Outdoor unit (left) ----
+  _outdoorUnit(svg) {
+    const g = el("g", { transform: "translate(60,110)" }, svg);
+    this.refs.outdoorG = g;
+
+    // case - 3D perspective
+    el("path", { d: "M0,60 L40,20 L200,20 L200,220 L40,220 Z", fill: "url(#g-body-out)", stroke: "#334155", "stroke-width": "1.5" }, g);
+    // top face
+    el("path", { d: "M40,20 L80,0 L240,0 L200,20 Z", fill: "#334155", opacity: "0.7" }, g);
+    // side face
+    el("path", { d: "M200,20 L240,0 L240,200 L200,220 Z", fill: "#0b1220", stroke: "#1e293b" }, g);
+
+    // fan grille circle
+    const fan = el("g", { transform: "translate(100,105)" }, g);
+    this.refs.fanG = fan;
+    el("circle", { cx: 0, cy: 0, r: 62, fill: "#0d1117", stroke: "#334155", "stroke-width": "2" }, fan);
+    el("circle", { cx: 0, cy: 0, r: 52, fill: "none", stroke: "#1e293b", "stroke-width": "1" }, fan);
+    el("circle", { cx: 0, cy: 0, r: 40, fill: "none", stroke: "#1e293b", "stroke-width": "0.8" }, fan);
+    el("circle", { cx: 0, cy: 0, r: 28, fill: "none", stroke: "#1e293b", "stroke-width": "0.6" }, fan);
+    // rotating blades
+    const blades = el("g", { id: "fan-blades" }, fan);
+    this.refs.fanBlades = blades;
+    for (let i = 0; i < 5; i++) {
+      const rot = i * 72;
+      el("path", {
+        d: "M0,-8 C14,-14 26,-8 34,4 C22,0 10,-2 0,4 Z",
+        fill: "#475569", opacity: "0.85",
+        transform: `rotate(${rot})`,
+      }, blades);
+    }
+    el("circle", { cx: 0, cy: 0, r: 9, fill: "#334155", stroke: "#475569" }, fan);
+
+    // airflow arrows (right side, into unit)
+    const air = el("g", { transform: "translate(-8,105)", opacity: "0.5" }, g);
+    this.refs.airIn = air;
+    for (let i = -1; i <= 1; i++) {
+      el("path", {
+        d: `M0,${i * 22} C-18,${i * 22 - 6} -30,${i * 22} -40,${i * 22}`,
+        stroke: "#64748b", "stroke-width": "1.5", fill: "none",
+        "marker-end": "",
+      }, air);
+    }
+
+    // label
+    el("text", { x: 100, y: 252, fill: "#64748b", "font-size": "10", "text-anchor": "middle", "font-family": "inherit" }, g).textContent = "OUTDOOR UNIT — GENIA AIR";
   }
 
-  _updateTemps(s) {
-    const set = (id, val, unit = "°C") => {
-      const el = document.getElementById(id);
-      if (el && val != null) el.textContent = typeof val === "number" ? `${val.toFixed(1)}${unit}` : val;
-    };
-    set("flow-temp-svg",    s.flow_temp?.value);
-    set("return-temp-svg",  s.return_temp?.value);
-    set("hwc-temp-svg",     s.hwc_storage_temp?.value, "°");
-    set("outside-temp-svg", s.outside_temp?.value);
-    set("air-inlet-svg",    s.air_inlet_temp?.value);
-    set("comp-in-svg",      s.compressor_inlet?.value, "°");
-    set("comp-out-svg",     s.compressor_outlet?.value, "°");
-    set("pump-state-svg",   s.pump_state?.value === "off" ? "OFF" : "ON");
-    // DHW level animation
-    const hwc = s.hwc_storage_temp?.value;
-    const desired = s.hwc_desired?.value || 50;
-    if (hwc != null) {
-      const pct = Math.min(1, Math.max(0, (hwc - 20) / (desired + 10 - 20)));
-      const level = document.getElementById("hwc-level");
-      if (level) {
-        level.setAttribute("height", Math.round(40 * pct));
-        level.setAttribute("y", 165 + 40 - Math.round(40 * pct));
-        level.setAttribute("fill", hwc > desired - 2 ? "rgba(239,68,68,0.2)" : "rgba(34,211,238,0.12)");
-      }
+  // ---- Indoor unit (right) ----
+  _indoorUnit(svg) {
+    const g = el("g", { transform: "translate(520,80)" }, svg);
+    this.refs.indoorG = g;
+
+    // main case (tall cabinet)
+    el("path", { d: "M0,30 L30,0 L300,0 L300,320 L30,320 Z", fill: "url(#g-body-in)", stroke: "#3b82f6", "stroke-width": "1", "stroke-opacity": "0.4" }, g);
+    el("path", { d: "M30,0 L60,-28 L330,-28 L300,0 Z", fill: "#1e3a5f", opacity: "0.8" }, g);
+    el("path", { d: "M300,0 L330,-28 L330,292 L300,320 Z", fill: "#0c1526", stroke: "#1e3a5f" }, g);
+
+    // water storage tank (cylinder inside)
+    const tank = el("g", { transform: "translate(150,40)" }, g);
+    this.refs.tankG = tank;
+    el("rect", { x: 0, y: 0, width: 110, height: 230, rx: 8, fill: "#0c1a2e", stroke: "#1e40af", "stroke-width": "1" }, tank);
+    const water = el("rect", { x: 3, y: 100, width: 104, height: 127, rx: 6, fill: "url(#g-water)", opacity: "0.85" }, tank);
+    this.refs.water = water;
+    // water surface shimmer
+    el("rect", { x: 3, y: 100, width: 104, height: 3, fill: "#38bdf8", opacity: "0.6" }, tank);
+    // level markers
+    for (let i = 0; i < 5; i++) {
+      el("line", { x1: 92, y1: 30 + i * 42, x2: 107, y2: 30 + i * 42, stroke: "#334155", "stroke-width": "1.5" }, tank);
     }
+    // tank temp label
+    const t = el("text", { x: 55, y: 215, fill: "#5eead4", "font-size": "18", "font-weight": "700", "text-anchor": "middle", "font-family": "inherit" }, tank);
+    t.textContent = "--°C";
+    this.refs.tankTemp = t;
+    el("text", { x: 55, y: 232, fill: "#64748b", "font-size": "8", "text-anchor": "middle", "font-family": "inherit" }, tank).textContent = "DHW STORAGE";
+
+    // heat exchanger / compressor module
+    const hex = el("g", { transform: "translate(40,60)" }, g);
+    this.refs.hexG = hex;
+    // plate HX (fins)
+    for (let i = 0; i < 7; i++) {
+      el("rect", { x: i * 8, y: 0, width: 5, height: 110, rx: 1, fill: "#1e293b", stroke: "#334155", "stroke-width": "0.5" }, hex);
+    }
+    // pump circle
+    const pump = el("circle", { cx: 66, cy: 150, r: 14, fill: "#0d1424", stroke: "#f97316", "stroke-width": "1.5" }, hex);
+    this.refs.pump = pump;
+    const pumpRotor = el("g", { transform: "translate(66,150)" }, hex);
+    this.refs.pumpRotor = pumpRotor;
+    el("circle", { cx: 0, cy: 0, r: 5, fill: "#f97316", opacity: "0.8" }, pumpRotor);
+
+    // internal labels
+    el("text", { x: 20, y: 340, fill: "#64748b", "font-size": "10", "text-anchor": "middle", "font-family": "inherit" }, g).textContent = "INDOOR UNIT";
   }
 
-  _updateAnimations(s, opMode) {
-    const mode = (opMode || "standby").toLowerCase();
-    const isActive = !["standby", "off"].includes(mode);
-    const isHeat = mode.includes("heat") || mode.includes("heating");
-    const isCool = mode.includes("cool") || mode.includes("cooling");
-    const isHwc  = mode.includes("hwc") || mode.includes("water");
-    const isDeice = mode.includes("deic");
-    const pumpOn  = s.pump_state?.value !== "off";
-    const compOn  = isActive && !["standby", "off", "ready"].includes(mode);
+  // ---- Pipes between units ----
+  _pipes(svg) {
+    const flowPath = "M260,160 C360,140 420,120 520,130";
+    const returnPath = "M520,180 C420,200 360,220 260,200";
 
-    // Pipe flow direction and color
-    const pipeFlow = document.getElementById("pipe-flow");
-    const pipeFlowAnim = document.getElementById("pipe-flow-anim");
-    const pipeReturn = document.getElementById("pipe-return");
-    const pipeReturnAnim = document.getElementById("pipe-return-anim");
+    const gFlow = el("g", {}, svg);
+    this.refs.pipeFlowG = gFlow;
+    el("path", { d: flowPath, fill: "none", stroke: "rgba(249,115,22,0.15)", "stroke-width": "10", "stroke-linecap": "round" }, gFlow);
+    const fLine = el("path", { d: flowPath, fill: "none", stroke: "#f97316", "stroke-width": "2.5", "stroke-linecap": "round", class: "pipe-flow" }, gFlow);
+    this.refs.pipeFlow = fLine;
 
-    if (pipeFlow) {
-      pipeFlow.setAttribute("stroke", isHeat ? "#ef4444" : isCool ? "#3b82f6" : isHwc ? "#22d3ee" : "rgba(100,116,139,0.4)");
-    }
-    if (pipeReturn) {
-      pipeReturn.setAttribute("stroke", isHeat ? "#3b82f6" : isCool ? "#06b6d4" : isHwc ? "#3b82f6" : "rgba(100,116,139,0.3)");
-    }
-    if (pipeFlowAnim) {
-      pipeFlowAnim.style.animationPlayState = isActive ? "running" : "paused";
-      pipeFlowAnim.setAttribute("stroke", isHeat ? "rgba(239,68,68,0.6)" : isCool ? "rgba(59,130,246,0.6)" : "rgba(100,116,139,0.3)");
-    }
-    if (pipeReturnAnim) {
-      pipeReturnAnim.style.animationPlayState = isActive ? "running" : "paused";
-    }
+    const gRet = el("g", {}, svg);
+    this.refs.pipeRetG = gRet;
+    el("path", { d: returnPath, fill: "none", stroke: "rgba(96,165,250,0.12)", "stroke-width": "10", "stroke-linecap": "round" }, gRet);
+    const rLine = el("path", { d: returnPath, fill: "none", stroke: "#60a5fa", "stroke-width": "2.5", "stroke-linecap": "round", class: "pipe-flow reverse" }, gRet);
+    this.refs.pipeRet = rLine;
 
-    // Fan speed
-    const fan = document.getElementById("fan-blades");
-    if (fan) {
-      fan.style.animationPlayState = isActive || isDeice ? "running" : "paused";
-      fan.style.animationDuration = isHeat ? "1.2s" : isCool ? "0.8s" : "2.5s";
-    }
+    // temp labels on pipes
+    const ft = el("text", { x: 395, y: 118, fill: "#fb923c", "font-size": "13", "font-weight": "600", "text-anchor": "middle", "font-family": "inherit" }, svg);
+    ft.textContent = "--°";
+    this.refs.pipeFlowTemp = ft;
+    const rt = el("text", { x: 395, y: 225, fill: "#60a5fa", "font-size": "13", "font-weight": "600", "text-anchor": "middle", "font-family": "inherit" }, svg);
+    rt.textContent = "--°";
+    this.refs.pipeRetTemp = rt;
 
-    // Compressor
-    const comp = document.getElementById("comp-spin");
-    if (comp) {
-      comp.style.animationPlayState = compOn ? "running" : "paused";
-    }
-
-    // Building pump
-    const pump = document.getElementById("building-pump-icon");
-    if (pump) {
-      pump.style.animationPlayState = pumpOn ? "running" : "paused";
-      pump.style.animationDuration = "1.5s";
-    }
+    // flow direction arrows
+    el("text", { x: 340, y: 132, fill: "#f97316", "font-size": "10", "font-family": "inherit" }, svg).textContent = "FLOW →";
+    el("text", { x: 340, y: 195, fill: "#60a5fa", "font-size": "10", "text-anchor": "start", "font-family": "inherit" }, svg).textContent = "← RETURN";
   }
 
-  _updateLEDs(opMode) {
-    const mode = (opMode || "").toLowerCase();
-    const setLED = (id, on, color) => {
-      const el = document.getElementById(id);
-      if (!el) return;
-      el.setAttribute("fill", on ? color.replace("0.3", "0.9") : color.replace("0.9", "0.2"));
-      el.style.filter = on ? `drop-shadow(0 0 4px ${color})` : "";
-    };
-    setLED("led-heat", mode.includes("heat"), "rgba(239,68,68,0.3)");
-    setLED("led-cool", mode.includes("cool"), "rgba(59,130,246,0.3)");
-    setLED("led-hwc",  mode.includes("hwc") || mode.includes("water"), "rgba(34,211,238,0.3)");
-    setLED("led-ok",   !mode.includes("error") && mode !== "", "rgba(34,197,94,0.3)");
+  // ---- Controller (SRC 720) ----
+  _controller(svg) {
+    const g = el("g", { transform: "translate(390,395)" }, svg);
+    el("rect", { x: 0, y: 0, width: 110, height: 62, rx: 8, fill: "#0d1424", stroke: "#14b8a6", "stroke-width": "1.2" }, g);
+    el("rect", { x: 8, y: 8, width: 94, height: 46, rx: 4, fill: "#042f2e", opacity: "0.6" }, g);
+    el("text", { x: 55, y: 26, fill: "#5eead4", "font-size": "9", "text-anchor": "middle", "font-family": "inherit", "letter-spacing": "0.05em" }, g).textContent = "MiPro Sense";
+    el("text", { x: 55, y: 40, fill: "#64748b", "font-size": "8", "text-anchor": "middle", "font-family": "inherit" }, g).textContent = "SRC 720";
+    const led = el("circle", { cx: 100, cy: 10, r: 3, fill: "#22c55e" }, g);
+    this.refs.ctrlLed = led;
+
+    // link line to indoor
+    el("path", { d: "M110,30 C400,30 460,60 520,120", fill: "none", stroke: "#14b8a6", "stroke-width": "1", opacity: "0.3", "stroke-dasharray": "4 4" }, g);
+  }
+
+  _legend(svg) {
+    const g = el("g", { transform: "translate(620,440)" }, svg);
+    const items = [
+      ["#f97316", "Heating flow"],
+      ["#60a5fa", "Return"],
+      ["#0ea5e9", "Water / DHW"],
+      ["#14b8a6", "eBUS link"],
+    ];
+    items.forEach(([c, t], i) => {
+      el("circle", { cx: 0, cy: i * 16, r: 4, fill: c }, g);
+      el("text", { x: 10, y: i * 16 + 3, fill: "#64748b", "font-size": "9", "font-family": "inherit" }, g).textContent = t;
+    });
+  }
+
+  update(s, mode) {
+    const m = MODE[mode] || MODE.standby;
+    const active = m.flow;
+
+    // pipes
+    this.refs.pipeFlow.classList.toggle("paused", !active);
+    this.refs.pipeRet.classList.toggle("paused", !active);
+
+    // fan spin
+    const fanSpeed = active ? 2.5 : 0;
+    this.refs.fanBlades.style.animation = fanSpeed ? `spin ${fanSpeed}s linear infinite` : "none";
+    if (!this._fanStyleInjected) {
+      const st = document.createElement("style");
+      st.textContent = "@keyframes spin{to{transform:rotate(360deg)}}";
+      document.head.appendChild(st);
+      this._fanStyleInjected = true;
+    }
+    this.refs.fanBlades.style.transformOrigin = "100px 105px";
+    // blades group needs origin at fan center (relative to outdoor g)
+
+    // temps
+    const fmt = (v, d = 1) => (v == null || isNaN(v)) ? "--" : v.toFixed(d);
+    this.refs.pipeFlowTemp.textContent = fmt(s.flow_temp?.value) + "°";
+    this.refs.pipeRetTemp.textContent = fmt(s.return_temp?.value) + "°";
+    this.refs.tankTemp.textContent = fmt(s.hwc_storage_temp?.value) + "°C";
+
+    // water level in tank based on DHW temp fraction (40-55°C)
+    const dhw = s.hwc_storage_temp?.value;
+    if (dhw != null && !isNaN(dhw)) {
+      const frac = Math.min(Math.max((dhw - 40) / 15, 0.08), 0.95);
+      this.refs.water.setAttribute("y", String(100 + 127 * (1 - frac)));
+      this.refs.water.setAttribute("height", String(127 * frac));
+    }
+
+    // case glow by mode
+    this.refs.outdoorG.style.filter = active ? "drop-shadow(0 0 14px rgba(249,115,22,0.25))" : "none";
+    this.refs.indoorG.style.filter = m.label === "DHW" ? "drop-shadow(0 0 14px rgba(59,130,246,0.25))" : "none";
+
+    // pump rotor
+    const pumpOn = s.pump_state?.value === "on" || s.compressor_running?.value === "on";
+    this.refs.pumpRotor.style.animation = pumpOn ? "spin 1.2s linear infinite" : "none";
+    this.refs.pumpRotor.style.transformOrigin = "66px 150px";
+
+    // pipe colors by mode
+    if (mode === "cooling") {
+      this.refs.pipeFlow.setAttribute("stroke", "#06b6d4");
+      this.refs.pipeFlowTemp.setAttribute("fill", "#67e8f9");
+    } else if (mode === "hwc") {
+      this.refs.pipeFlow.setAttribute("stroke", "#3b82f6");
+      this.refs.pipeFlowTemp.setAttribute("fill", "#93c5fd");
+    } else {
+      this.refs.pipeFlow.setAttribute("stroke", "#f97316");
+      this.refs.pipeFlowTemp.setAttribute("fill", "#fb923c");
+    }
   }
 }

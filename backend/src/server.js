@@ -15,85 +15,89 @@ const HA_URL = process.env.HA_URL || "http://homeassistant.local:8123";
 const HA_TOKEN = process.env.HA_TOKEN || "";
 const POLL_INTERVAL = parseInt(process.env.POLL_INTERVAL || "5000");
 
-// --- Middleware ---
 app.use(helmet({ contentSecurityPolicy: false }));
 app.use(compression());
 app.use(cors());
 app.use(express.json());
 app.use(rateLimit({ windowMs: 60000, max: 300 }));
-
-// Serve frontend static files
 app.use(express.static(path.join(__dirname, "../../dist")));
 
-// --- HA API proxy helpers ---
-async function haGet(path) {
-  const res = await fetch(`${HA_URL}/api/${path}`, {
-    headers: { Authorization: `Bearer ${HA_TOKEN}`, "Content-Type": "application/json" },
+async function haGet(apiPath) {
+  const url = HA_URL + "/api/" + apiPath;
+  const res = await fetch(url, {
+    headers: { Authorization: "Bearer " + HA_TOKEN, "Content-Type": "application/json" },
     timeout: 8000,
   });
-  if (!res.ok) throw new Error(`HA API ${res.status}: ${path}`);
+  if (!res.ok) throw new Error("HA API " + res.status + ": " + apiPath);
   return res.json();
 }
 
-// Sensor groups relevant to heat pump monitoring
 const SENSOR_KEYS = {
-  // Operational state
-  status_code:        "sensor.ebusd_ha_daemon_hmu_rundatastatuscode",
-  op_mode:            "sensor.heating_ebusd_ha_daemon_hmu_state_mode",
-  // Flow temperatures
-  flow_temp:          "sensor.ebusd_ha_daemon_hmu_status01_temp",
-  return_temp:        "sensor.ebusd_ha_daemon_hmu_status01_temp_1",
-  flow_temp_target:   "sensor.heating_ebusd_ha_daemon_hmu_state_targettemp",
-  weighted_supply:    "sensor.ebusd_ha_daemon_hmu_supplytempweighted",
-  flow_temp_live:     "sensor.ebusd_ha_daemon_hmu_flowtemp",
-  // Outdoor unit
-  outside_temp:       "sensor.ebusd_ha_daemon_broadcast_outsidetemp",
-  air_inlet_temp:     "sensor.ebusd_ha_daemon_hmu_rundataairinlettemp",
-  fan1_hours:         "sensor.ebusd_ha_daemon_hmu_runstatsfan1hours",
-  fan2_hours:         "sensor.ebusd_ha_daemon_hmu_runstatsfan2hours",
-  compressor_inlet:   "sensor.ebusd_ha_daemon_hmu_rundatacompressorinlettemp",
-  compressor_outlet:  "sensor.ebusd_ha_daemon_hmu_rundatacompressoroutlettemp",
-  eev_outlet:         "sensor.ebusd_ha_daemon_hmu_rundataeevoutlettemp",
-  high_pressure:      "sensor.ebusd_ha_daemon_hmu_rundatahighpressure",
-  // Indoor unit
-  hwc_storage_temp:   "sensor.heating_ebusd_ha_daemon_vwzio_status01_temp_4",
-  hwc_desired:        "number.ebusd_ha_daemon_ctls2_hwctempdesired",
-  circ_pump:          "sensor.ebusd_ha_daemon_hmu_statuscirpump",
-  pump_state:         "sensor.ebusd_ha_daemon_hmu_status01_pumpstate",
-  building_pump_pct:  "sensor.ebusd_ha_daemon_hmu_rundatabuildingcpumppower",
-  // Power & energy
-  yield_power:        "sensor.ebusd_ha_daemon_hmu_currentyieldpower",
-  consumed_power:     "sensor.ebusd_ha_daemon_hmu_currentconsumedpower",
-  power_hmu:          "sensor.ebusd_ha_daemon_hmu_powerconsumptionhmu",
-  energy_integral:    "sensor.ebusd_ha_daemon_hmu_energyintegral",
-  total_energy:       "sensor.ebusd_ha_daemon_hmu_totalenergyusage",
-  yield_hc_today:     "sensor.ebusd_ha_daemon_hmu_yieldhcday",
-  yield_hwc_today:    "sensor.ebusd_ha_daemon_hmu_yieldhwcday",
-  yield_hc_month:     "sensor.ebusd_ha_daemon_hmu_yieldhcmonth",
-  yield_hwc_month:    "sensor.ebusd_ha_daemon_hmu_yieldhwcmonth",
-  yield_hc_total:     "sensor.ebusd_ha_daemon_hmu_yieldhc",
-  yield_hwc_total:    "sensor.ebusd_ha_daemon_hmu_yieldhwc",
-  electric_total:     "sensor.ebusd_ha_daemon_vwzio_statelectricenergysum",
-  electric_hc:        "sensor.ebusd_ha_daemon_vwzio_statelectricenergysumhc",
-  electric_hwc:       "sensor.ebusd_ha_daemon_vwzio_statelectricenergysumhwc",
-  // Runtime stats
-  compressor_hours:   "sensor.ebusd_ha_daemon_hmu_runstatscompressorhours",
-  compressor_starts:  "sensor.ebusd_ha_daemon_hmu_runstatscompressorstarts",
-  hmu_total_hours:    "sensor.ebusd_ha_daemon_hmu_runstatshmuhours",
-  hc_hours:           "sensor.ebusd_ha_daemon_hmu_runstatshchours",
-  hwc_hours:          "sensor.ebusd_ha_daemon_hmu_runstatshwchours",
-  pump_hours:         "sensor.ebusd_ha_daemon_hmu_runstatsbuildingpumphours",
-  // Controller
-  hc_mode:            "select.ebusd_ha_daemon_ctls2_hc1status",
-  hwc_mode:           "select.ebusd_ha_daemon_ctls2_hwcopmode",
-  op_mode_ctrl:       "select.ebusd_ha_daemon_ctls2_z1opmode",
-  heat_curve:         "number.ebusd_ha_daemon_ctls2_hc1heatcurve",
-  // COP estimate (computed server-side)
-  vwzio_flow:         "sensor.heating_ebusd_ha_daemon_vwzio_status01_temp",
-  vwzio_return:       "sensor.heating_ebusd_ha_daemon_vwzio_status01_temp_1",
+  status_code:              "sensor.ebusd_ha_daemon_hmu_rundatastatuscode",
+  op_mode:                  "sensor.heating_ebusd_ha_daemon_hmu_state_mode",
+  flow_temp:                "sensor.ebusd_ha_daemon_hmu_status01_temp",
+  return_temp:              "sensor.ebusd_ha_daemon_hmu_status01_temp_1",
+  flow_temp_target:         "sensor.heating_ebusd_ha_daemon_hmu_state_targettemp",
+  weighted_supply:          "sensor.ebusd_ha_daemon_hmu_supplytempweighted",
+  flow_temp_live:           "sensor.ebusd_ha_daemon_hmu_rundataflowtemp",
+  return_temp_live:         "sensor.ebusd_ha_daemon_hmu_rundatareturntemp",
+  hc1_flow_desired:         "sensor.ebusd_ha_daemon_ctls2_hc1flowtempdesired",
+  hc1_flow_actual:          "sensor.ebusd_ha_daemon_ctls2_hc1flowtemp",
+  outside_temp:             "sensor.ebusd_ha_daemon_broadcast_outsidetemp",
+  air_inlet_temp:           "sensor.ebusd_ha_daemon_hmu_rundataairinlettemp",
+  fan1_hours:               "sensor.ebusd_ha_daemon_hmu_runstatsfan1hours",
+  compressor_inlet:         "sensor.ebusd_ha_daemon_hmu_rundatacompressorinlettemp",
+  compressor_outlet:        "sensor.ebusd_ha_daemon_hmu_rundatacompressoroutlettemp",
+  eev_outlet:               "sensor.ebusd_ha_daemon_hmu_rundataeevoutlettemp",
+  high_pressure:            "sensor.ebusd_ha_daemon_hmu_rundatahighpressure",
+  source_temp_out:          "sensor.ebusd_ha_daemon_hmu_rundatasourcetempoutput",
+  compressor_speed:         "sensor.heating_ebusd_ha_daemon_hmu_hmurunstate_speed",
+  compressor_util:          "sensor.heating_ebusd_ha_daemon_hmu_hmurunstate_utilization",
+  compressor_running:       "sensor.heating_ebusd_ha_daemon_hmu_hmurunstate_running",
+  setpoint_flow:            "sensor.heating_ebusd_ha_daemon_hmu_vwziosetpoints_setpoint_flow",
+  setpoint_return:          "sensor.heating_ebusd_ha_daemon_hmu_vwziosetpoints_setpoint_return",
+  hwc_storage_temp:         "sensor.heating_ebusd_ha_daemon_vwzio_status01_temp_4",
+  hwc_storage_ctls2:        "sensor.ebusd_ha_daemon_ctls2_hwcstoragetemp",
+  hwc_desired:              "number.ebusd_ha_daemon_ctls2_hwctempdesired",
+  circ_pump:                "sensor.ebusd_ha_daemon_hmu_statuscirpump",
+  pump_state:               "sensor.heating_ebusd_ha_daemon_vwzio_status01_pumpstate",
+  building_pump_pct:        "sensor.ebusd_ha_daemon_hmu_rundatabuildingcpumppower",
+  building_flow_rate:       "sensor.ebusd_ha_daemon_hmu_buildingcircuitflow",
+  building_pressure:        "sensor.ebusd_ha_daemon_hmu_flowpressure",
+  source_pressure:          "sensor.ebusd_ha_daemon_hmu_sourcepressure",
+  vwzio_flow:               "sensor.heating_ebusd_ha_daemon_vwzio_status01_temp",
+  vwzio_return:             "sensor.heating_ebusd_ha_daemon_vwzio_status01_temp_1",
+  vwzio_outside:            "sensor.heating_ebusd_ha_daemon_vwzio_status01_temp_2",
+  hwc_mode:                 "select.ebusd_ha_daemon_ctls2_hwcopmode",
+  hc_status:                "select.ebusd_ha_daemon_ctls2_hc1status",
+  hc1_pump_status:          "sensor.ebusd_ha_daemon_ctls2_hc1pumpstatus",
+  yield_power:              "sensor.ebusd_ha_daemon_hmu_currentyieldpower",
+  consumed_power:           "sensor.ebusd_ha_daemon_hmu_currentconsumedpower",
+  power_hmu:                "sensor.ebusd_ha_daemon_hmu_powerconsumptionhmu",
+  energy_integral:          "sensor.ebusd_ha_daemon_hmu_energyintegral",
+  total_energy:             "sensor.ebusd_ha_daemon_hmu_totalenergyusage",
+  yield_hc_today:           "sensor.ebusd_ha_daemon_hmu_yieldhcday",
+  yield_hwc_today:          "sensor.ebusd_ha_daemon_hmu_yieldhwcday",
+  yield_hc_month:           "sensor.ebusd_ha_daemon_hmu_yieldhcmonth",
+  yield_hwc_month:          "sensor.ebusd_ha_daemon_hmu_yieldhwcmonth",
+  yield_hc_total:           "sensor.ebusd_ha_daemon_hmu_yieldhc",
+  yield_hwc_total:          "sensor.ebusd_ha_daemon_hmu_yieldhwc",
+  yield_month_state:        "sensor.heating_ebusd_ha_daemon_hmu_state_energy_month",
+  electric_total:           "sensor.ebusd_ha_daemon_vwzio_statelectricenergysum",
+  electric_hc:              "sensor.ebusd_ha_daemon_vwzio_statelectricenergysumhc",
+  electric_hwc:             "sensor.ebusd_ha_daemon_vwzio_statelectricenergysumhwc",
+  compressor_hours:         "sensor.ebusd_ha_daemon_hmu_runstatscompressorhours",
+  compressor_starts:        "sensor.ebusd_ha_daemon_hmu_runstatscompressorstarts",
+  hmu_total_hours:          "sensor.ebusd_ha_daemon_hmu_runstatshmuhours",
+  hc_hours:                 "sensor.ebusd_ha_daemon_hmu_runstatshchours",
+  hwc_hours:                "sensor.ebusd_ha_daemon_hmu_runstatshwchours",
+  pump_hours:               "sensor.ebusd_ha_daemon_hmu_runstatsbuildingpumphours",
+  heat_curve:               "number.ebusd_ha_daemon_ctls2_hc1heatcurve",
+  z1_op_mode:               "select.ebusd_ha_daemon_ctls2_z1opmode",
+  hc1_max_flow:             "number.ebusd_ha_daemon_ctls2_hc1heatingflowtempmax",
+  current_error:            "sensor.ebusd_ha_daemon_hmu_currenterror_error",
 };
 
-// Cache
 let cachedData = null;
 let lastFetch = 0;
 const CACHE_TTL = 4000;
@@ -113,15 +117,14 @@ async function fetchSensorData() {
     const v = parseFloat(s.state);
     data.sensors[key] = {
       value: isNaN(v) ? s.state : v,
-      unit: s.attributes?.unit_of_measurement || "",
+      unit: s.attributes ? (s.attributes.unit_of_measurement || "") : "",
       last_changed: s.last_changed,
     };
   }
 
-  // Compute COP if power data available
-  const yielded = data.sensors.yield_power?.value;
-  const consumed = data.sensors.consumed_power?.value;
-  if (yielded != null && consumed != null && consumed > 0.001) {
+  const yielded = data.sensors.yield_power ? data.sensors.yield_power.value : null;
+  const consumed = data.sensors.consumed_power ? data.sensors.consumed_power.value : null;
+  if (yielded != null && consumed != null && consumed > 0.05) {
     data.sensors.cop_live = { value: Math.round((yielded / consumed) * 10) / 10, unit: "" };
   }
 
@@ -130,57 +133,44 @@ async function fetchSensorData() {
   return data;
 }
 
-// --- REST API ---
 app.get("/api/sensors", async (req, res) => {
-  try {
-    res.json(await fetchSensorData());
-  } catch (e) {
-    res.status(502).json({ error: e.message });
-  }
+  try { res.json(await fetchSensorData()); }
+  catch (e) { res.status(502).json({ error: e.message }); }
 });
 
 app.get("/api/history/:entity", async (req, res) => {
   try {
-    const { entity } = req.params;
-    const hours = Math.min(parseInt(req.query.hours || "24"), 720);
+    const entity = req.params.entity;
+    const hours = Math.min(parseInt(req.query.hours || "24"), 8760);
     const start = new Date(Date.now() - hours * 3600000).toISOString();
-    const path = `history/period/${start}?filter_entity_id=${encodeURIComponent(entity)}&minimal_response=true&no_attributes=true`;
-    const data = await haGet(path);
-    res.json(data?.[0] || []);
-  } catch (e) {
-    res.status(502).json({ error: e.message });
-  }
+    const p = "history/period/" + start + "?filter_entity_id=" + encodeURIComponent(entity) + "&minimal_response=true&no_attributes=true";
+    const histData = await haGet(p);
+    res.json((histData && histData[0]) ? histData[0] : []);
+  } catch (e) { res.status(502).json({ error: e.message }); }
 });
 
-app.get("/api/health", (_req, res) => res.json({ ok: true, ts: Date.now() }));
+app.get("/api/health", function(_req, res) { res.json({ ok: true, ts: Date.now() }); });
 
-// --- WebSocket live push ---
 const server = http.createServer(app);
 const wss = new WebSocket.Server({ server, path: "/ws" });
 
 function broadcast(data) {
   const msg = JSON.stringify(data);
-  wss.clients.forEach(c => { if (c.readyState === WebSocket.OPEN) c.send(msg); });
+  wss.clients.forEach(function(c) { if (c.readyState === WebSocket.OPEN) c.send(msg); });
 }
 
 setInterval(async () => {
   try {
     const data = await fetchSensorData();
     if (wss.clients.size > 0) broadcast({ type: "sensors", ...data });
-  } catch (e) {
-    // ignore transient HA errors
-  }
+  } catch (e) {}
 }, POLL_INTERVAL);
 
-wss.on("connection", async (ws) => {
-  try {
-    ws.send(JSON.stringify({ type: "sensors", ...await fetchSensorData() }));
-  } catch {}
+wss.on("connection", async function(ws) {
+  try { ws.send(JSON.stringify({ type: "sensors", ...await fetchSensorData() })); } catch (e) {}
 });
 
-// SPA fallback
-app.get("*", (_req, res) => res.sendFile(path.join(__dirname, "../../dist/index.html")));
+app.get("*", function(_req, res) { res.sendFile(path.join(__dirname, "../../dist/index.html")); });
 
-server.listen(PORT, () => console.log(`HeatPump Dashboard on :${PORT}`));
+server.listen(PORT, function() { console.log("HeatPump Dashboard on :" + PORT); });
 module.exports = { app, server };
-
