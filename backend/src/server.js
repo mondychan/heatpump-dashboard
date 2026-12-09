@@ -4,6 +4,7 @@ const helmet = require("helmet");
 const compression = require("compression");
 const rateLimit = require("express-rate-limit");
 const http = require("http");
+const path = require("path");
 const WebSocket = require("ws");
 const fetch = require("node-fetch");
 require("dotenv").config();
@@ -22,7 +23,7 @@ app.use(express.json());
 app.use(rateLimit({ windowMs: 60000, max: 300 }));
 
 // Serve frontend static files
-app.use(express.static("dist"));
+app.use(express.static(path.join(__dirname, "../../dist")));
 
 // --- HA API proxy helpers ---
 async function haGet(path) {
@@ -178,7 +179,8 @@ wss.on("connection", async (ws) => {
 });
 
 // SPA fallback
-app.get("*", (_req, res) => res.sendFile("dist/index.html", { root: "." }));
+app.get("*", (_req, res) => res.sendFile(path.join(__dirname, "../../dist/index.html")));
 
 server.listen(PORT, () => console.log(`HeatPump Dashboard on :${PORT}`));
 module.exports = { app, server };
+
