@@ -2,7 +2,7 @@ name: "Heat Pump Dashboard"
 description: "Beautiful real-time heat pump monitoring dashboard for Vaillant/Protherm Genia Air with ebusd integration"
 version: "1.0.0"
 slug: "heatpump_dashboard"
-url: "https://github.com/yourusername/heatpump-dashboard"
+url: "https://github.com/mondychan/heatpump-dashboard"
 arch:
   - aarch64
   - amd64
