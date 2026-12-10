@@ -144,11 +144,41 @@ const SENSOR_MAP = {
   ctls2_hwc_total:"sensor.ebusd_ha_daemon_ctls2_prenergysumhwc",
   ctls2_yield_total:"sensor.ebusd_ha_daemon_ctls2_yieldtotal",
   current_error:"sensor.ebusd_ha_daemon_hmu_currenterror_error",
-  water_pressure:"sensor.protherm_water_pressure",
+  total_energy_usage:"sensor.ebusd_ha_daemon_hmu_totalenergyusage",
+  yield_cool_total:"sensor.ebusd_ha_daemon_hmu_yieldcooling",
+  yield_hc_thismonth:"sensor.ebusd_ha_daemon_ctls2_prenergysumhcthismonth",
+  yield_hwc_thismonth:"sensor.ebusd_ha_daemon_ctls2_prenergysumhwcthismonth",
+  ctls2_elec_total:"sensor.ebusd_ha_daemon_ctls2_statelectricenergysum",
+  ctls2_elec_hc:"sensor.ebusd_ha_daemon_ctls2_statelectricenergysumhc",
+  ebusd_uptime:"sensor.ebusd_ha_daemon_global_uptime",
+  ebusd_scan:"sensor.ebusd_ha_daemon_global_scan",
+  hmu_state_counter:"sensor.heating_ebusd_ha_daemon_hmu_state_counter",
+  hmu_runstate_counter:"sensor.heating_ebusd_ha_daemon_hmu_hmurunstate_counter",
+  ohrev_tuv:"binary_sensor.protherm_ohrev_tuv",
+  pozadavek_topeni:"binary_sensor.protherm_pozadavek_na_topeni",
+  hmu_disable_hwc_load:"sensor.protherm_hmu_disable_hwc_load",
+  hmu_hwc_flow_desired:"sensor.protherm_hmu_hwc_flow_temp_desired",
+  status02_temp2:"sensor.ebusd_ha_daemon_hmu_status02_temp_2",
+  status02_temp3:"sensor.ebusd_ha_daemon_hmu_status02_temp_3",
+  setmode_hcmode:"sensor.ebusd_ha_daemon_hmu_setmode_hcmode",
+  setmode_flowtmp:"sensor.ebusd_ha_daemon_hmu_setmode_flowtempdesired",
+  setmode_disable_hc:"sensor.ebusd_ha_daemon_hmu_setmode_disablehc",
+  buildingcircuitflow:"sensor.ebusd_ha_daemon_hmu_buildingcircuitflow",
+  flowpressure:"sensor.ebusd_ha_daemon_hmu_flowpressure",
+  sourcepressure:"sensor.ebusd_ha_daemon_hmu_sourcepressure",
+  z1_room_temp:"sensor.ebusd_ha_daemon_ctls2_z1roomtemp",
+  z1_room_humidity:"sensor.ebusd_ha_daemon_ctls2_z1roomhumidity",
+  z1_temp_desired_actual:"sensor.ebusd_ha_daemon_ctls2_z1tempdesired",
+  outside_temp_ctls:"sensor.ebusd_ha_daemon_ctls2_outsidetemp",
+  hc1_heatcurve_adapt:"sensor.ebusd_ha_daemon_ctls2_hc1heatcurveadaption",
+  vwzio_ctls_counter:"sensor.heating_ebusd_ha_daemon_vwzio_ctlsstatus_counter",
+  vwzio_sp_param:"sensor.heating_ebusd_ha_daemon_hmu_vwziosetpoints_param",
+  hwc_timer_mon_start:"sensor.ebusd_ha_daemon_ctls2_hwctimer_monday0_htm",
+  hwc_timer_mon_end:"sensor.ebusd_ha_daemon_ctls2_hwctimer_monday0_htm_1",  water_pressure:"sensor.protherm_water_pressure",
 };
 
 // Track sensor history (last 500 readings) for sparklines
-const SPARKLINE_KEYS = ["flow_temp","return_temp","outside_temp","compressor_util","hwc_storage_temp","yield_power","consumed_power"];
+const SPARKLINE_KEYS = ["flow_temp","return_temp","outside_temp","compressor_util","hwc_storage_temp","yield_power","consumed_power","air_inlet_temp","compressor_inlet","compressor_outlet"];
 const sparklines = {};
 for (const k of SPARKLINE_KEYS) sparklines[k] = [];
 const MAX_SPARK = 500;
