@@ -236,6 +236,25 @@ export class App {
   </div>
 </div>`;
 
+    const cardEbus = `<div class="card card-rose">
+  <div class="card-title">${ICON("signal")} ebusd &amp; Bus Status</div>
+  <div class="cell-grid cg-2">
+    ${C("ebus Uptime","e-uptime","s","")}${C("Bus Scan","e-scan","","")}
+    ${C("Signal","e-signal","","on")}${C("Running","e-running","","on")}
+    ${C("DHW Req (TUV)","e-ohrev-tuv","","on")}${C("Heat Req","e-heat-req","","on")}
+    ${C("HC This Month","e-hc-tm","kWh","green")}${C("DHW This Month","e-hwc-tm","kWh","sky")}
+    ${C("HC Curve Adapt","e-curve-adapt","K","")}${C("Z1 Desired","e-z1-desired","&#176;C","")}
+    ${C("Z1 Room","e-z1-room","&#176;C","green")}${C("Z1 Humidity","e-z1-hum","%","cold")}
+    ${C("Total Energy","e-total-usage","kWh","yellow")}${C("Cool Yield","e-cool-total","kWh","")}
+    ${C("VWZIO Counter","e-vw-cnt","","")}${C("SP Param","e-sp-param","","")}
+  </div>
+  <div class="divider"></div>
+  <div style="display:flex;flex-direction:column;gap:0">
+    ${SR("DHW Timer Mon","e-dhw-timer-s","","")}${SR("DHW Timer Mon End","e-dhw-timer-e","","")}
+    ${SR("Setmode HC","e-setmode-hc","","")}${SR("Setmode Flow","e-setmode-flow","&#176;C","")}
+    ${SR("Disable HC","e-disable-hc","","")}${SR("Status02 T2","e-s02t2","&#176;C","")}
+  </div>
+</div>`;
     const cardMiPro = `<div class="card card-yellow">
   <div class="card-title">${ICON("ctrl")} MiPro Sense SRC 720</div>
   <div class="cell-grid cg-2">
@@ -399,7 +418,7 @@ export class App {
         diagram +
         `<div class="content-wrap">` +
           `<div class="grid-row row-4">${cardHydro}${cardOutdoor}${cardComp}${cardDHW}</div>` +
-          `<div class="grid-row row-3">${cardPower}${cardMiPro}${cardEnv}</div>` +
+          `<div class="grid-row row-4">${cardPower}${cardEbus}${cardMiPro}${cardEnv}</div>` +
           `<div class="grid-row row-4">${cardVWZIO}${cardEnergy}${cardSettings}${cardRuntime}</div>` +
         `</div>` +
       `</div>` +
@@ -666,6 +685,30 @@ export class App {
     set("r-fan1-starts",  fi(s.fan1_starts?.value)         + "");
     set("r-pump-starts",  fi(s.pump_circuit_starts?.value) + "");
 
+    // ebusd & Bus card
+    const up = parseFloat(s.ebusd_uptime?.value);
+    set("e-uptime", isNaN(up) ? "--" : (up > 86400 ? (up/86400).toFixed(1)+"d" : up > 3600 ? (up/3600).toFixed(1)+"h" : Math.round(up)+"s") + '<span class="cu"> </span>');
+    st("e-scan",       fsv(s.ebusd_scan?.value));
+    st("e-signal",     fsv(s.signal?.value));
+    st("e-running",     fsv(s.running?.value));
+    st("e-ohrev-tuv",   fsv(s.ohrev_tuv?.value));
+    st("e-heat-req",    fsv(s.pozadavek_topeni?.value));
+    set("e-hc-tm",     fi(s.yield_hc_thismonth?.value)  + '<span class="cu"> kWh</span>');
+    set("e-hwc-tm",    fi(s.yield_hwc_thismonth?.value) + '<span class="cu"> kWh</span>');
+    set("e-curve-adapt", f1(s.hc1_heatcurve_adapt?.value,1) + '<span class="cu"> K</span>');
+    set("e-z1-desired",  f1(s.z1_temp_desired_actual?.value,0) + '<span class="cu"> &#176;C</span>');
+    set("e-z1-room",     f1(s.z1_room_temp?.value,1)      + '<span class="cu"> &#176;C</span>');
+    set("e-z1-hum",      fi(s.z1_room_humidity?.value)     + '<span class="cu"> %</span>');
+    set("e-total-usage", fi(s.total_energy_usage?.value)    + '<span class="cu"> kWh</span>');
+    set("e-cool-total",  fi(s.yield_cool_total?.value)     + '<span class="cu"> kWh</span>');
+    st("e-vw-cnt",     fi(s.vwzio_ctls_counter?.value));
+    st("e-sp-param",   fsv(s.vwzio_sp_param?.value));
+    st("e-dhw-timer-s", fsv(s.hwc_timer_mon_start?.value));
+    st("e-dhw-timer-e", fsv(s.hwc_timer_mon_end?.value));
+    st("e-setmode-hc",  fsv(s.setmode_hcmode?.value));
+    set("e-setmode-flow", f1(s.setmode_flowtmp?.value,1) + '<span class="su"> &#176;C</span>');
+    st("e-disable-hc",  fsv(s.setmode_disable_hc?.value));
+    set("e-s02t2",     f1(s.status02_temp2?.value,1) + '<span class="su"> &#176;C</span>');
     // Stats tab mirror
     st("st-flow",       f1(s.flow_temp?.value)         + " &#176;C");
     st("st-return",     f1(s.return_temp?.value)        + " &#176;C");
